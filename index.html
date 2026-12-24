@@ -69,7 +69,7 @@ header svg,nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-w
 <div id="off"><svg viewBox="0 0 150 74" fill="#fff" aria-hidden="true"><path d="M0 0h6v74H0zM10 0h3v74h-3zM18 0h9v74h-9zM31 0h3v74h-3zM38 0h6v74h-6zM50 0h3v74h-3zM57 0h9v74h-9zM71 0h3v74h-3zM78 0h3v74h-3zM86 0h9v74h-9zM99 0h6v74h-6zM109 0h3v74h-3zM117 0h3v74h-3zM124 0h9v74h-9zM137 0h3v74h-3zM144 0h6v74h-6z"/></svg><p id="camMsg">Inquadra il barcode del prodotto</p><button class="b y" id="apri">Apri fotocamera</button></div>
 <button class="b" id="torcia" hidden>Torcia</button></div>
 <div class="in">
-<input id="cerca" type="search" autocomplete="off" placeholder="Oppure scrivi codice o nome" aria-label="Scrivi codice o nome articolo">
+<input id="cerca" type="search" name="articolo" autocomplete="off" placeholder="Oppure scrivi codice o nome" aria-label="Scrivi codice o nome articolo">
 <div id="trovati"></div>
 <div class="azioni" id="azioni" hidden><input type="file" accept="image/*" capture="environment" id="foto"><label class="b" for="foto">Leggi da una foto</label></div>
 <h2 style="margin-top:26px">Ultimi inseriti</h2><div id="ultimi"></div>
@@ -163,7 +163,7 @@ nav em{position:absolute;top:8px;left:calc(50% + 10px);background:var(--s0);colo
 </div></div>
 
 <div class="sopra" id="pin" role="dialog" aria-modal="true" aria-label="PIN" hidden><div class="in" style="justify-content:center">
-<h2>Scrivi il PIN del negozio</h2><p>Si chiede una volta sola su questo telefono. Lo trovi nel foglio Scadenzario, scheda Impostazioni.</p><p id="pinErr" role="alert"></p><input id="pinV" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN"><button class="b y" id="pinOk">Entra</button></div></div>
+<h2>Scrivi il PIN del negozio</h2><p>Si chiede una volta sola su questo telefono. Lo trovi nel foglio Scadenzario, scheda Impostazioni.</p><p id="pinErr" role="alert"></p><input id="pinV" type="text" name="codice-negozio" inputmode="numeric" autocomplete="off" aria-label="PIN" style="-webkit-text-security:disc;text-align:center;font-size:24px;letter-spacing:.2em"><button class="b y" id="pinOk">Entra</button></div></div>
 <div id="toast" role="status" hidden><span></span><button hidden></button></div>
 
 <script src="zxing.js"></script>
