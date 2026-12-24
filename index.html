@@ -62,6 +62,7 @@ header svg,nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-w
 .data i{display:block;font:600 14px/1.15 var(--num)}
 .g{flex:none;text-align:right;font-weight:700;font-size:15px;line-height:1.2}
 .s0{background:var(--s0);color:#fff}.s1{background:var(--s1);color:#161616}.s2{background:var(--s2);color:#161616}.s3{background:var(--card);color:var(--ink)}
+.s4,.s5{background:var(--card);color:var(--soft)}
 .vuoto{padding:28px 0;color:var(--soft)}
 </style>
 <section id="p-scansiona">
@@ -72,7 +73,7 @@ header svg,nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-w
 <input id="cerca" type="search" name="articolo" autocomplete="off" placeholder="Oppure scrivi codice o nome" aria-label="Scrivi codice o nome articolo">
 <div id="trovati"></div>
 <div class="azioni" id="azioni" hidden><input type="file" accept="image/*" capture="environment" id="foto"><label class="b" for="foto">Leggi da una foto</label></div>
-<h2 style="margin-top:26px">Ultimi inseriti</h2><div id="ultimi"></div>
+<h2 style="margin-top:26px" id="cTit"></h2><p id="cSub" style="color:var(--soft)"></p><div id="ultimi"></div>
 </div></section>
 
 <style>
@@ -84,13 +85,13 @@ header svg,nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-w
 </style>
 <section id="p-scadenze" hidden><div class="in">
 <input id="filtro" type="search" autocomplete="off" placeholder="Cerca nelle scadenze" aria-label="Cerca nelle scadenze">
-<div class="chips" id="stati"></div><div id="lista"></div></div></section>
+<div class="chips" id="sMesi" style="padding-bottom:0"></div><div class="chips" id="stati"></div><div id="lista"></div></div></section>
 
 <style>
 #kpi{background:var(--y);color:var(--k)}#kpi .in{padding-top:6px;padding-bottom:20px}
 .tot{display:flex;align-items:flex-end;gap:12px}.tot b{font:700 84px/.86 var(--num)}.tot span{font-weight:600;line-height:1.25;padding-bottom:4px}
 .barra{display:flex;height:22px;gap:2px;margin:16px 0 0;background:#161616;padding:2px;border-radius:4px;overflow:hidden}.barra i{min-width:5px}
-.barra .s3,.mm .s3{background:#2f7a52}#kpi .barra .s2{background:#fff}
+.barra .s3,.mm .s3{background:#2f7a52}.mm .s4{background:light-dark(#c9c9c5,#555)}#kpi .barra .s2{background:#fff}
 .quattro{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}
 .quattro button{border-radius:8px;padding:10px 4px 8px;text-align:center;font-size:14px;font-weight:600;line-height:1.15}
 .quattro b{display:block;font:700 38px/1 var(--num)}.quattro .s2{background:#fff}.quattro .s3{background:#2f7a52;color:#fff}
@@ -171,7 +172,7 @@ nav em{position:absolute;top:8px;left:calc(50% + 10px);background:var(--s0);colo
 {
 const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const MESI='Gennaio Febbraio Marzo Aprile Maggio Giugno Luglio Agosto Settembre Ottobre Novembre Dicembre'.split(' ');
-const STATI=['Scaduto','Urgente','Da spingere','Tranquillo'], PLUR=['Scaduti','Urgenti','Da spingere','Tranquilli'];
+const STATI=['Scaduto','Urgente','Da spingere','Tranquillo','Ricontato','Tolto'], PLUR=['Scaduti','Urgenti','Da spingere','Tranquilli'];
 const mem={get(k,b){try{return JSON.parse(localStorage.getItem('scad.'+k))??b}catch{return b}},set(k,v){try{localStorage.setItem('scad.'+k,JSON.stringify(v))}catch{}}};
 const MOTORE='https://script.google.com/macros/s/AKfycbxcvzGSlYGix672s9t2R3TeUfAG7hzqnoGSOXvBbyU7r92yboYmg4kABEsT6wkseYTy/exec';
 const DEMO=!/(\.github\.io|^localhost)$/.test(location.hostname);
@@ -180,8 +181,14 @@ const iso=d=>d.getFullYear()+'-'+due(d.getMonth()+1)+'-'+due(d.getDate());
 const giorni=d=>Math.round((Date.parse(d)-Date.parse(iso(new Date())))/864e5);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
 
-let righe=[], prodotti=new Map(), elenco=[], soglie={urgente:30,spingere:90}, coda=mem.get('coda',[]), pagina='scansiona', fStato=-1, fMese='';
-const attive=()=>righe.filter(r=>!r.x).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.n.localeCompare(b.n));
+let righe=[], prodotti=new Map(), elenco=[], soglie={urgente:30,spingere:90}, coda=mem.get('coda',[]), pagina='scansiona', fStato=-1, fMese='', sMese='';
+/* Il mese è quello del controllo. Se lo stesso prodotto con la stessa scadenza viene ricontato in un mese dopo, vale l'ultimo. */
+const mc=r=>iso(new Date(r.t||Date.now())).slice(0,7), stesso=r=>(chiave(r.b)||r.n)+'|'+r.d;
+let ultimoC=new Map();
+function calcola(){ultimoC=new Map();for(const r of righe){const k=stesso(r),m=mc(r);if(!(ultimoC.get(k)>=m))ultimoC.set(k,m)}}
+const st=r=>r.x?5:mc(r)<ultimoC.get(stesso(r))?4:stato(r.d);
+const perData=l=>l.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.n.localeCompare(b.n));
+const attive=()=>{calcola();return righe.filter(r=>st(r)<4).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.n.localeCompare(b.n))};
 const stato=d=>{const g=giorni(d);return g<0?0:g<=soglie.urgente?1:g<=soglie.spingere?2:3};
 const quando=d=>{const g=giorni(d);return g<-1?`da ${-g} giorni`:g===-1?'da ieri':g===0?'oggi':g===1?'domani':`tra ${g} giorni`};
 const nomeM=m=>MESI[+m.slice(5,7)-1]+' '+m.slice(0,4), cortoM=m=>MESI[+m.slice(5,7)-1].slice(0,3)+' '+m.slice(0,4);
@@ -385,8 +392,8 @@ $('salva').onclick=()=>{
   }
   if(cur.id){const prima={...righe.find(r=>r.id===cur.id)};invia('salva',[{...prima,n,d,q:pz()}]);avviso('Modifica salvata','Annulla',()=>invia('salva',[prima]))}
   else{
-    const uguale=attive().find(r=>r.d===d&&(cur.b?chiave(r.b)===chiave(cur.b):r.n===n));
-    if(uguale){const prima={...uguale};invia('salva',[{...prima,q:prima.q+pz()}]);avviso(`C'era già: ora sono ${prima.q+pz()} pezzi`,'Annulla',()=>invia('salva',[prima]))}
+    const uguale=attive().find(r=>mc(r)===iso(new Date()).slice(0,7)&&r.d===d&&(cur.b?chiave(r.b)===chiave(cur.b):r.n===n));
+    if(uguale){const prima={...uguale};const oggi=iso(new Date(prima.t))===iso(new Date()),q=oggi?prima.q+pz():pz();invia('salva',[{...prima,q,t:Date.now()}]);avviso(oggi?`C'era già oggi: ora sono ${q} pezzi`:`Conteggio aggiornato: ${q} pezzi`,'Annulla',()=>invia('salva',[prima]))}
     else{const r={id:uid(),b:cur.b||'',n,d,q:pz(),t:Date.now(),x:0};invia('salva',[r]);avviso(`Salvato: ${d.split('-').reverse().join('/')}, ${pz()} pz`,'Annulla',()=>invia('elimina',r.id))}
   }
   $('cerca').value='';trova();chiudi();
@@ -396,7 +403,7 @@ $('elimina').onclick=()=>{const p={...righe.find(r=>r.id===cur.id)};invia('elimi
 let tT;function avviso(t,b,f){const [s,k]=$('toast').children;s.textContent=t;k.hidden=!b;k.textContent=b||'';k.onclick=()=>{$('toast').hidden=true;f()};$('toast').hidden=false;clearTimeout(tT);tT=setTimeout(()=>$('toast').hidden=true,5000)}
 
 /* ── pagine ── */
-const voce=r=>{const s=stato(r.d);return `<button class="voce" data-id="${esc(r.id)}"><span class="data s${s}">${r.d.slice(8)}<i>${cortoM(r.d)}</i></span><b>${esc(r.n)}<small>${r.q} ${r.q>1?'pezzi':'pezzo'}${r.b?', codice '+esc(r.b):''}</small></b><span class="g">${STATI[s]}<br>${quando(r.d)}</span></button>`};
+const voce=r=>{const s=st(r);return `<button class="voce" data-id="${esc(r.id)}"><span class="data s${s}">${r.d.slice(8)}<i>${cortoM(r.d)}</i></span><b>${esc(r.n)}<small>${r.q} ${r.q>1?'pezzi':'pezzo'}${r.b?', codice '+esc(r.b):''}</small></b><span class="g">${STATI[s]}<br>${s<4?quando(r.d):s===5?'':'dopo'}</span></button>`};
 document.addEventListener('click',e=>{const v=e.target.closest('[data-id]');if(v){const r=righe.find(x=>x.id===v.dataset.id);if(r)apriScheda({...r})}});
 function trova(){
   const q=$('cerca').value.trim(),parole=q.toLowerCase().split(/\s+/);$('azioni').hidden=!!q||!senzaCam;
@@ -406,41 +413,46 @@ function trova(){
 }
 $('cerca').oninput=trova;$('cerca').onkeydown=e=>{if(e.key==='Enter'){const k=chiave(e.target.value);if(prodotti.has(k)){e.target.blur();trovato(e.target.value)}}};
 $('trovati').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;const c=b.dataset.c;b.dataset.nuovo&&!/^[\d-]+$/.test(c)?apriScheda({b:'',n:c.toUpperCase(),q:1}):trovato(c)};
-const barra=l=>[0,1,2,3].map(s=>{const n=l.filter(r=>stato(r.d)===s).length;return n?`<i class="s${s}" style="flex:${n}"></i>`:''}).join('');
-function perMese(l){const m=new Map();for(const r of l){const k=r.d.slice(0,7);m.has(k)?m.get(k).push(r):m.set(k,[r])}return m}
+const barra=l=>[0,1,2,3,4].map(s=>{const n=l.filter(r=>Math.min(st(r),4)===s).length;return n?`<i class="s${s}" style="flex:${n}"></i>`:''}).join('');
+function perMese(l){const m=new Map();for(const r of l){const k=mc(r);m.has(k)?m.get(k).push(r):m.set(k,[r])}return new Map([...m].sort((a,b)=>a[0]<b[0]?1:-1))}
 function disegna(){
-  const l=attive(),mm=perMese(l),conta=s=>l.filter(r=>stato(r.d)===s).length;
+  const l=attive(),mm=perMese(perData([...righe])),ora=iso(new Date()).slice(0,7),conta=s=>l.filter(r=>stato(r.d)===s).length;
   const u=conta(0)+conta(1);$('badge').hidden=!u;$('badge').textContent=u;
-  const ult=righe.filter(r=>!r.x).sort((a,b)=>b.t-a.t).slice(0,5);
-  $('ultimi').innerHTML=ult.map(voce).join('')||'<p class="vuoto">Inquadra il primo prodotto: comparirà qui.</p>';
+  const qui=mm.get(ora)||[],ult=qui.filter(r=>!r.x).sort((a,b)=>b.t-a.t).slice(0,5);
+  $('cTit').textContent='Controllo di '+nomeM(ora).toLowerCase();$('cSub').textContent=qui.length?`${qui.length} ${qui.length>1?'articoli':'articolo'}, ${qui.reduce((a,r)=>a+r.q,0)} pezzi`:'';
+  $('ultimi').innerHTML=ult.map(voce).join('')||'<p class="vuoto">Inquadra il primo prodotto di questo controllo: comparirà qui.</p>';
   if(pagina==='scadenze'){
-    $('stati').innerHTML=['Tutti '+l.length,...PLUR.map((p,s)=>p+' '+conta(s))].map((t,i)=>`<button data-s="${i-1}" aria-pressed="${fStato===i-1}">${t}</button>`).join('');
-    const p=$('filtro').value.toLowerCase().split(/\s+/),v=l.filter(r=>(fStato<0||stato(r.d)===fStato)&&p.every(w=>(r.n+' '+r.b).toLowerCase().includes(w)));
-    $('lista').innerHTML=[...perMese(v)].map(([m,x])=>`<div class="mese"><h2>${nomeM(m)}</h2><span>${x.length} ${x.length>1?'articoli':'articolo'}</span></div>`+x.map(voce).join('')).join('')||'<p class="vuoto">'+(l.length?'Nessuna scadenza con questo filtro.':'Ancora nessuna scadenza registrata.')+'</p>';
+    if(sMese&&!mm.has(sMese))sMese='';const base=sMese?mm.get(sMese):l,quanti=s=>base.filter(r=>st(r)===s).length;
+    $('sMesi').innerHTML=['',...mm.keys()].map(m=>`<button data-m="${m}" aria-pressed="${m===sMese}">${m?'Controllo '+cortoM(m):'Situazione attuale'}</button>`).join('');
+    $('stati').innerHTML=['Tutti '+base.length,...PLUR.map((p,s)=>p+' '+quanti(s))].map((t,i)=>`<button data-s="${i-1}" aria-pressed="${fStato===i-1}">${t}</button>`).join('');
+    const p=$('filtro').value.toLowerCase().split(/\s+/),v=base.filter(r=>(fStato<0||st(r)===fStato)&&p.every(w=>(r.n+' '+r.b).toLowerCase().includes(w)));
+    $('lista').innerHTML=(v.length?`<div class="mese"><h2>${sMese?'Controllo di '+nomeM(sMese).toLowerCase():'Situazione attuale'}</h2><span>${v.length} ${v.length>1?'articoli':'articolo'}</span></div>`:'')+v.map(voce).join('')||'<p class="vuoto">'+(base.length?'Nessuna scadenza con questo filtro.':'Ancora nessuna scadenza registrata.')+'</p>';
   }
   if(pagina==='dashboard'){
     if(fMese&&!mm.has(fMese))fMese='';
-    $('mesi').innerHTML=['',...mm.keys()].map(m=>`<button data-m="${m}" aria-pressed="${m===fMese}">${m?cortoM(m):'Generale'}</button>`).join('');
-    const v=fMese?mm.get(fMese):l,pezzi=v.reduce((a,r)=>a+r.q,0),c=[0,1,2,3].map(s=>v.filter(r=>stato(r.d)===s));
-    $('kpiIn').innerHTML=`<div class="tot"><b>${v.length}</b><span>${v.length===1?'articolo scadenziato':'articoli scadenziati'}<br>${fMese?nomeM(fMese):'in tutti i mesi'}, ${pezzi} pezzi</span></div>${v.length?`<div class="barra">${barra(v)}</div>`:''}<div class="quattro">${c.map((x,s)=>`<button class="s${s}" data-vai="${s}"><b>${x.length}</b>${PLUR[s]}</button>`).join('')}</div>`;
+    $('mesi').innerHTML=['',...mm.keys()].map(m=>`<button data-m="${m}" aria-pressed="${m===fMese}">${m?'Controllo '+cortoM(m):'Generale'}</button>`).join('');
+    const v=fMese?mm.get(fMese):l,pezzi=v.reduce((a,r)=>a+r.q,0),c=[0,1,2,3].map(s=>v.filter(r=>st(r)===s)),dopo=v.filter(r=>st(r)>3).length,
+      manca=fMese===ora?l.filter(r=>mc(r)<ora):[];
+    $('kpiIn').innerHTML=`<div class="tot"><b>${v.length}</b><span>${v.length===1?'articolo scadenziato':'articoli scadenziati'}<br>${fMese?'nel controllo di '+nomeM(fMese).toLowerCase():'situazione attuale'}, ${pezzi} pezzi${dopo?`<br>${dopo} già tolti o ricontati dopo`:''}</span></div>${v.length?`<div class="barra">${barra(v)}</div>`:''}<div class="quattro">${c.map((x,s)=>`<button class="s${s}" data-vai="${s}"><b>${x.length}</b>${PLUR[s]}</button>`).join('')}</div>`;
     const sez=(t,x,n)=>x.length?`<div class="sez"><h2>${t}</h2>${x.slice(0,n).map(voce).join('')}${x.length>n?`<p style="padding-top:10px">e altri ${x.length-n}: li trovi in Scadenze</p>`:''}</div>`:'';
     const max=Math.max(1,...[...mm.values()].map(x=>x.length));
     $('dash').innerHTML=(v.length?'':'<p class="vuoto">Registra una scadenza e la dashboard si riempie.</p>')
       +sez('Scaduti: da togliere',c[0],fMese?999:5)+sez('Da spingere per primi',c[1],fMese?999:8)+sez('Da spingere dopo',c[2],fMese?999:5)
-      +(fMese?sez('Tranquilli',c[3],999):l.length?`<div class="sez"><h2>Mese per mese</h2>${[...mm].map(([m,x])=>`<button class="mm" data-m="${m}">${cortoM(m)}<div style="width:${x.length/max*100}%">${barra(x)}</div><b>${x.length}</b></button>`).join('')}</div>`:'');
+      +(fMese?sez('Tranquilli',c[3],999)+sez('Dei controlli precedenti, ancora da ricontrollare',manca,999):mm.size?`<div class="sez"><h2>Controlli mese per mese</h2>${[...mm].map(([m,x])=>`<button class="mm" data-m="${m}">${cortoM(m)}<div style="width:${x.length/max*100}%">${barra(x)}</div><b>${x.length}</b></button>`).join('')}</div>`:'');
   }
 }
 $('stati').onclick=e=>{const b=e.target.closest('button');if(b){fStato=+b.dataset.s;disegna()}};
+$('sMesi').onclick=e=>{const b=e.target.closest('button');if(b){sMese=b.dataset.m;fStato=-1;disegna()}};
 $('filtro').oninput=disegna;
 $('p-dashboard').onclick=e=>{const b=e.target.closest('[data-m],[data-vai]');if(!b)return;
-  if(b.dataset.vai){fStato=+b.dataset.vai;vai('scadenze');const h=fMese&&[...$('lista').querySelectorAll('h2')].find(x=>x.textContent===nomeM(fMese));h&&h.scrollIntoView()}
+  if(b.dataset.vai){fStato=+b.dataset.vai;sMese=fMese;vai('scadenze')}
   else{fMese=b.dataset.m;disegna();$('main').scrollTop=0;$('mesi').querySelector('[aria-pressed=true]')?.scrollIntoView({inline:'center',block:'nearest'})}};
 function vai(p){
   pagina=p;for(const s of document.querySelectorAll('main>section'))s.hidden=s.id!=='p-'+p;
   for(const b of $('nav').children)b.dataset.p===p?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
   $('main').scrollTop=0;disegna();p==='scansiona'?mem.get('cam',0)&&apriCam():fermaCam();
 }
-$('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.p==='scadenze')fStato=-1;vai(b.dataset.p)};
+$('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.p==='scadenze'){fStato=-1;sMese=righe.map(mc).sort().pop()||''}vai(b.dataset.p)};
 $('bImp').onclick=()=>{fermaCam();$('gUrg').value=soglie.urgente;$('gSpi').value=soglie.spingere;$('impErr').textContent='';$('nProd').textContent=elenco.length+' articoli riconosciuti dal barcode.';$('imp').hidden=false};
 $('chiudiImp').onclick=()=>{$('imp').hidden=true;if(pagina==='scansiona'&&mem.get('cam',0))apriCam()};
 $('salvaImp').onclick=()=>{const a=parseInt($('gUrg').value,10),b=parseInt($('gSpi').value,10);
