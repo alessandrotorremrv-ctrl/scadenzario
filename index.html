@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scadenzario</title>
-<meta name="versione" content="5">
+<meta name="versione" content="6">
 <meta name="claude:search" content="App per il telefono che registra le scadenze dei prodotti di un negozio: si inquadra il barcode, si scrive giorno e mese su un tastierino e si sceglie l'anno su una ghiera. Mostra le scadenze divise per mese e una dashboard con scaduti, urgenti, da spingere e tranquilli. Look da etichetta di scaffale gialla e nera. Expiry date tracker, barcode scanner, scadenziario.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#ffd60a">
@@ -116,6 +116,8 @@ select{font:600 16px Barlow,system-ui,sans-serif;color:inherit;width:100%;height
 .colonne{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin-top:14px;border-radius:14px;background:#262626;padding:14px 8px 8px}
 .colonne button{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:176px;font:600 14px/1.1 var(--num);color:#c9c9c6}
 .colonne button b{font:700 18px/1.2 var(--num);color:#fff}.colonne div{width:100%;max-width:34px;display:flex;flex-direction:column;gap:2px;border-radius:4px 4px 0 0;overflow:hidden;min-height:3px;background:#444}.colonne div i{min-height:4px}.colonne span{margin-top:6px;text-align:center;height:28px}
+.esp{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 18px;border-radius:10px;font-weight:700;background:#fff;color:#161616;margin-top:16px}.esp svg{width:22px;height:22px;fill:none;stroke:#1d7044;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.rigaM{display:flex;gap:8px;margin-top:8px}.rigaM .mm{margin:0;flex:1}.rigaM .esp{margin:0;flex:none;flex-direction:column;gap:3px;padding:0 12px;border-radius:12px;background:var(--card);color:var(--ink);font-size:14px}
 .mm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;width:100%;text-align:left;font-weight:600;background:var(--card);border-radius:12px;padding:12px 14px;margin-top:8px}
 .mm div{grid-column:1/-1;display:flex;height:16px;gap:2px;border-radius:4px;overflow:hidden}.mm div i{min-width:4px}.mm b{font:700 22px/1 var(--num)}
 .giro{background:var(--card);border-radius:14px;padding:14px}.giro strong{font:700 30px/1 var(--num)}.giro div{height:14px;border-radius:7px;background:var(--line);overflow:hidden;margin:10px 0 8px}.giro i{display:block;height:100%;background:var(--ink)}
@@ -155,6 +157,8 @@ nav em{position:absolute;top:8px;left:calc(50% + 10px);background:var(--s0);colo
 #modifica{display:flex;gap:10px}#modifica button{flex:1}
 #toast{position:fixed;left:16px;right:16px;bottom:80px;max-width:480px;margin:auto;background:var(--ink);color:var(--bg);border-radius:10px;padding:6px 8px 6px 16px;display:flex;align-items:center;gap:12px;min-height:52px;z-index:9;font-weight:600}
 #toast span{flex:1}#toast button{min-height:44px;padding:0 12px;font-weight:700;text-decoration:underline}
+.attesa{height:10px;border-radius:5px;background:var(--card);overflow:hidden}.attesa i{display:block;height:100%;width:35%;border-radius:5px;background:var(--y);animation:va 1.2s ease-in-out infinite alternate}@keyframes va{to{margin-left:65%}}
+#eLink a{display:grid;place-items:center;min-height:60px;font-size:18px;text-decoration:none}
 .riga{display:grid;gap:6px;font-weight:600}
 </style>
 <nav id="nav">
@@ -184,6 +188,11 @@ nav em{position:absolute;top:8px;left:calc(50% + 10px);background:var(--s0);colo
 <button class="b" id="aggProd">Aggiorna la lista prodotti</button>
 <p id="nProd" style="color:var(--soft)"></p>
 </div></div>
+
+<div class="sopra" id="esp" role="dialog" aria-modal="true" aria-labelledby="eTit" hidden><div class="in">
+<div class="cima"><div><h2 id="eTit"></h2></div><button class="x" id="chiudiEsp" aria-label="Chiudi">×</button></div>
+<p id="eMsg" role="status"></p><div class="attesa" id="eAtt"><i></i></div>
+<div id="eLink" style="display:grid;gap:12px"></div></div></div>
 
 <div class="sopra" id="pin" role="dialog" aria-modal="true" aria-label="PIN" hidden><div class="in" style="justify-content:center">
 <h2>Scrivi il PIN del negozio</h2><p>Si chiede una volta sola su questo telefono. Lo trovi nel foglio Scadenzario, scheda Impostazioni.</p><p id="pinErr" role="alert"></p><input id="pinV" type="text" name="codice-negozio" inputmode="numeric" autocomplete="off" aria-label="PIN" style="-webkit-text-security:disc;text-align:center;font-size:24px;letter-spacing:.2em"><button class="b y" id="pinOk">Entra</button></div></div>
@@ -216,8 +225,8 @@ const quando=d=>{const g=giorni(d);return g<-1?`da ${-g} giorni`:g===-1?'da ieri
 const nomeM=m=>MESI[+m.slice(5,7)-1]+' '+m.slice(0,4), cortoM=m=>MESI[+m.slice(5,7)-1].slice(0,3)+' '+m.slice(0,4);
 
 /* ── collegamento al foglio ── */
-async function chiama(azione,dati){
-  const c=new AbortController(),st=setTimeout(()=>c.abort(),40000);
+async function chiama(azione,dati,attesa=40000){
+  const c=new AbortController(),st=setTimeout(()=>c.abort(),attesa);
   try{
     const r=await(await fetch(MOTORE,{method:'POST',body:JSON.stringify({azione,dati:dati??null,pin:mem.get('pin','')}),signal:c.signal})).json();
     if(r.ok)return r;
@@ -379,7 +388,7 @@ function tasto(k){
   vedi();
 }
 addEventListener('keydown',e=>{
-  if(e.key==='Escape'){if(!$('imp').hidden)$('imp').hidden=true;else if(!$('scheda').hidden)chiudi()}
+  if(e.key==='Escape'){if(!$('esp').hidden)$('chiudiEsp').click();else if(!$('imp').hidden)$('imp').hidden=true;else if(!$('scheda').hidden)chiudi()}
   if($('scheda').hidden||e.target.tagName==='INPUT')return;
   if(/^\d$/.test(e.key))tasto(e.key);else if(e.key==='Backspace')tasto('c');else if(e.key==='Enter'&&e.target.tagName!=='BUTTON')$('salva').click();
 });
@@ -459,17 +468,18 @@ function disegna(){
     const art=n=>n+(n===1?' articolo':' articoli'),attuali=v.length-dopo,giro=2*Math.PI*52;let via=0;
     const archi=c.map((x,s)=>{if(!x.length)return '';const q=x.length/attuali*giro,g=x.length<attuali?2.5:0,a=`<circle class="arco" cx="60" cy="60" r="52" fill="none" style="stroke:var(--c)" stroke-width="13" stroke-dasharray="${Math.max(q-g,1)} ${giro}" stroke-dashoffset="${-via}"/>`;via+=q;return a.replace('class="arco"',`class="c${s}"`)}).join('');
     const frase=!v.length?'Nessuna scadenza ancora':c[0].length?`Togli ${art(c[0].length)} ${c[0].length===1?'scaduto':'scaduti'}`:c[1].length?`Spingi subito ${art(c[1].length)}`:c[2].length?`${art(c[2].length)} da spingere, nessuno urgente`:'Tutto tranquillo';
+    const FOGLIO='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5M8 12h8M8 16h8M12 12v6"/></svg>';
     const blocco=(s,tit,sotto,n)=>c[s].length?`<div class="sez"><button class="fare s${s}" data-vai="${s}"><b>${c[s].length}</b><span><strong>${tit}</strong>${sotto}, ${c[s].reduce((a,r)=>a+r.q,0)} pezzi</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>${c[s].slice(0,n).map(voce).join('')}</div>`:'';
     /* scadenze per mese: prima gli scaduti, poi i prossimi 11 mesi */
     const vive=v.filter(r=>st(r)<4),mesiE=Array.from({length:11},(_,i)=>iso(new Date(new Date().getFullYear(),new Date().getMonth()+i,1)).slice(0,7));
     const col=[['Scaduti',vive.filter(r=>st(r)===0),'']].concat(mesiE.map(m=>[MESI[+m.slice(5)-1].slice(0,3)+'<br>'+m.slice(2,4),vive.filter(r=>st(r)>0&&r.d.startsWith(m)),m])),oltre=vive.filter(r=>r.d.slice(0,7)>mesiE[10]).length,cm=Math.max(3,...col.map(x=>x[1].length));
     const grafico=vive.length?`<div><h3>Quando scadono</h3><p>Tocca un mese per vedere gli articoli${oltre?`. Altri ${oltre} scadono più avanti`:''}.</p><div class="colonne">${col.map(([n,x,m],i)=>`<button ${i?`data-e="${m}"`:'data-vai="0"'} aria-label="${i?nomeM(m):'Scaduti'}: ${art(x.length)}">${x.length?`<b>${x.length}</b>`:''}<div style="height:${x.length/cm*112}px">${[3,2,1,0].map(s=>{const k=x.filter(r=>st(r)===s).length;return k?`<i class="c${s}" style="flex:${k}"></i>`:''}).join('')}</div><span>${i?n:'Già<br>scad.'}</span></button>`).join('')}</div></div>`:'';
-    $('kpiIn').innerHTML=`<h2>${frase}</h2><p>${fMese?'Controllo di '+nomeM(fMese).toLowerCase():'Situazione di oggi'}: ${art(v.length)}, ${pezzi} pezzi${dopo?`, di cui ${dopo} già tolti o ricontati dopo`:''}</p>
+    $('kpiIn').innerHTML=`<h2>${frase}</h2><p>${fMese?'Controllo di '+nomeM(fMese).toLowerCase():'Situazione di oggi'}: ${art(v.length)}, ${pezzi} pezzi${dopo?`, di cui ${dopo} già tolti o ricontati dopo`:''}</p>${fMese?`<button class="esp" data-x="${fMese}">${FOGLIO}Esporta in Excel</button>`:''}
       <div class="quadro"><div class="capo"><div class="anello"><svg viewBox="0 0 120 120" role="img" aria-label="${c.map((x,s)=>PLUR[s]+' '+x.length).join(', ')}"><g transform="rotate(-90 60 60)"><circle cx="60" cy="60" r="52" fill="none" stroke="#3a3a3a" stroke-width="13"/>${archi}</g></svg><div><b>${attuali}</b>${attuali===1?'articolo':'articoli'}</div></div>
       <div class="leg">${c.map((x,s)=>`<button data-vai="${s}"><i class="c${s}"></i>${PLUR[s]}<b>${x.length}</b></button>`).join('')}</div></div>${grafico}</div>`;
     const prima=new Set(righe.filter(r=>mc(r)<ora).map(stesso)),fatti=(mm.get(ora)||[]).filter(r=>prima.has(stesso(r))).length,tot=fatti+manca.length;
     const ripasso=fMese===ora&&tot?`<div class="sez"><h2>Prodotti dei controlli precedenti</h2><div class="giro" style="margin-top:10px"><strong>${fatti} di ${tot}</strong> ricontrollati<div><i style="width:${fatti/tot*100}%"></i></div>${manca.length?'Questi mancano ancora. Se sono finiti, aprili e premi «Tolto dallo scaffale».':'Li hai ripassati tutti.'}</div><div class="lista">${manca.map(voce).join('')}</div></div>`:'';
-    const confronto=!fMese&&mm.size?`<div class="sez"><h2>Controlli mese per mese</h2>${[...mm].map(([m,x])=>`<button class="mm" data-m="${m}"><span>${nomeM(m)}</span><b>${x.length}</b><div>${barra(x).replace(/class="s/g,'class="c')}</div></button>`).join('')}</div>`:'';
+    const confronto=!fMese&&mm.size?`<div class="sez"><h2>Controlli mese per mese</h2>${[...mm].map(([m,x])=>`<div class="rigaM"><button class="mm" data-m="${m}"><span>${nomeM(m)}</span><b>${x.length}</b><div>${barra(x).replace(/class="s/g,'class="c')}</div></button><button class="esp" data-x="${m}" aria-label="Esporta in Excel il controllo di ${nomeM(m).toLowerCase()}">${FOGLIO}Esporta</button></div>`).join('')}</div>`:'';
     $('dash').innerHTML=v.length?`<div class="due">${blocco(0,'Da togliere subito','Già scaduti',3)}${blocco(1,'Da spingere per primi','Scadono entro '+soglie.urgente+' giorni',4)}${blocco(2,'Da spingere dopo','Scadono entro '+soglie.spingere+' giorni',3)}${confronto}</div>${ripasso}`:'<p class="vuoto">Registra una scadenza e la dashboard si riempie.</p>'+ripasso;
   }
 }
@@ -477,10 +487,27 @@ $('stati').onclick=e=>{const b=e.target.closest('button');if(b){const s=+b.datas
 $('eFil').onclick=()=>{eMese='';disegna()};
 $('sMesi').onchange=e=>{sMese=e.target.value;fStato=-1;eMese='';disegna()};
 $('filtro').oninput=disegna;
-$('p-dashboard').onclick=e=>{const b=e.target.closest('[data-m],[data-vai],[data-e]');if(!b)return;
+$('p-dashboard').onclick=e=>{const b=e.target.closest('[data-m],[data-vai],[data-e],[data-x]');if(!b)return;
+  if(b.dataset.x)return esporta(b.dataset.x);
   if(b.dataset.e){fStato=-1;eMese=b.dataset.e;sMese=fMese;vai('scadenze')}
   else if(b.dataset.vai){fStato=+b.dataset.vai;eMese='';sMese=fMese;vai('scadenze')}
   else{fMese=b.dataset.m;disegna();$('main').scrollTop=0;$('mesi').querySelector('[aria-pressed=true]')?.scrollIntoView({inline:'center',block:'nearest'})}};
+/* Esporta un controllo: il motore crea un file Google Fogli nuovo, scaricabile anche come Excel. */
+let espN=0;
+async function esporta(m){
+  const n=++espN;$('eTit').textContent='Esporta il controllo di '+nomeM(m).toLowerCase();$('eLink').innerHTML='';$('eAtt').hidden=false;$('esp').hidden=false;
+  $('eMsg').textContent='Preparo dashboard, grafici ed elenchi. Ci vogliono circa 20 secondi.';
+  try{
+    if(DEMO)throw Error('Nell\'anteprima non si può esportare.');
+    await svuota();for(let i=0;invio&&i<60;i++)await new Promise(s=>setTimeout(s,500));if(coda.length)throw Error('Ci sono scadenze non ancora inviate al foglio. Controlla la rete e riprova.');
+    const {file:f}=await chiama('esporta',m,120000);if(n!==espN)return;
+    $('eMsg').textContent='Il file è pronto e salvato nel tuo Google Drive. Si apre con l\'account Google proprietario del foglio.';
+    for(const [t,u,c] of [['Apri in Google Fogli',f.url,'b y'],['Scarica il file Excel',f.excel,'b']]){
+      if(!/^https:\/\/docs\.google\.com\//.test(u))continue;const a=document.createElement('a');a.className=c;a.href=u;a.target='_blank';a.rel='noopener';a.style.color='inherit';if(c==='b y')a.style.color='#161616';a.textContent=t;$('eLink').append(a)}
+  }catch(e){if(n!==espN)return;$('eMsg').textContent=e.name==='AbortError'||e.name==='TypeError'?'Il foglio non ha risposto in tempo. Guarda in Google Drive se il file c\'è già, altrimenti riprova.':e.message}
+  $('eAtt').hidden=true;
+}
+$('chiudiEsp').onclick=()=>{espN++;$('esp').hidden=true};
 function vai(p){
   pagina=p;for(const s of document.querySelectorAll('main>section'))s.hidden=s.id!=='p-'+p;
   for(const b of $('nav').children)b.dataset.p===p?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');

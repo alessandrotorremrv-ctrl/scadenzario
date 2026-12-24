@@ -1,5 +1,5 @@
 // Tiene l'app disponibile anche senza rete. I dati del foglio non passano da qui.
-const C='scadenzario-4',F=['./','zxing.js','manifest.webmanifest','icona-192.png'];
+const C='scadenzario-5',F=['./','zxing.js','manifest.webmanifest','icona-192.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 self.addEventListener('fetch',e=>{
